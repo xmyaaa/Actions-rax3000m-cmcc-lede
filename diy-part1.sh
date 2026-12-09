@@ -19,6 +19,6 @@
 echo '添加Passwall依赖feeds'
 [ -n "$PASSWALL_REF" ] && PW_SUFFIX="^$PASSWALL_REF" || PW_SUFFIX=""
 [ -n "$PASSWALL_PACKAGES_REF" ] && PWPK_SUFFIX="^$PASSWALL_PACKAGES_REF" || PWPK_SUFFIX=""
-echo "src-git passwall https://github.com/xiaorouji/openwrt-passwall.git${PW_SUFFIX}" >> feeds.conf.default
+echo "src-git passwall https://github.com/Openwrt-Passwall/openwrt-passwall.git${PW_SUFFIX}" >> feeds.conf.default
 echo "src-git passwall_packages https://github.com/xiaorouji/openwrt-passwall-packages.git${PWPK_SUFFIX}" >> feeds.conf.default
 echo '=========Add passwall feeds source OK!========='
