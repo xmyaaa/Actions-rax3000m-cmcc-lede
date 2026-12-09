@@ -1,7 +1,7 @@
 #
 # https://github.com/P3TERX/Actions-OpenWrt
 #
-# File: .github/workflows/openwrt-bulder.yml
+# File: .github/workflows/openwrt-builder.yml
 # Description: Build OpenWrt using GitHub Actions
 #
 # Copyright (c) 2019-2024 P3TERX <https://p3terx.com>
@@ -15,6 +15,35 @@ name: rax3000m-cmcc
 on:
   repository_dispatch:
   workflow_dispatch:
+    inputs:
+      golang_branch:
+        description: 'sbwml golang 分支（新版 xray/sing-box 需要较新的 Go；若编译 Go 阶段报错，可试 22.x 或其他分支）'
+        default: '26.x'
+        required: false
+      passwall_ref:
+        description: 'openwrt-passwall 的提交号或标签（留空 = 最新）'
+        default: ''
+        required: false
+      passwall_packages_ref:
+        description: 'openwrt-passwall-packages 的提交号或标签（留空 = 最新）'
+        default: ''
+        required: false
+      disable_ftp:
+        description: '禁用明文 FTP（vsftpd）'
+        type: boolean
+        default: true
+      release:
+        description: '发布到 Release（仓库公开则人人可下载）并清理旧 Release'
+        type: boolean
+        default: false
+      cleanup_runs:
+        description: '清理旧的运行记录（会连同旧固件 artifact 一起删，谨慎）'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  actions: write
 
 env:
   REPO_URL: https://github.com/coolsnowwolf/lede
@@ -25,7 +54,11 @@ env:
   DIY_P2_SH: diy-part2.sh
   UPLOAD_BIN_DIR: false
   UPLOAD_FIRMWARE: true
-  UPLOAD_RELEASE: true
+  UPLOAD_RELEASE: ${{ inputs.release || 'false' }}
+  GOLANG_BRANCH: ${{ inputs.golang_branch || '26.x' }}
+  PASSWALL_REF: ${{ inputs.passwall_ref || '' }}
+  PASSWALL_PACKAGES_REF: ${{ inputs.passwall_packages_ref || '' }}
+  DISABLE_FTP: ${{ inputs.disable_ftp || 'false' }}
   TZ: Asia/Shanghai
 
 jobs:
@@ -34,7 +67,7 @@ jobs:
 
     steps:
     - name: Checkout
-      uses: actions/checkout@main
+      uses: actions/checkout@v4
 
     - name: Initialization environment
       env:
@@ -92,18 +125,46 @@ jobs:
       run: |
         cd openwrt
         echo -e "$(nproc) thread compile"
-        make -j$(nproc) || make -j8 || make -j8 V=s
+        make -j$(nproc) || make -j1 || make -j1 V=s
         echo "status=success" >> $GITHUB_OUTPUT
         grep '^CONFIG_TARGET.*DEVICE.*=y' .config | sed -r 's/.*DEVICE_(.*)=y/\1/' > DEVICE_NAME
         [ -s DEVICE_NAME ] && echo "DEVICE_NAME=_$(cat DEVICE_NAME)" >> $GITHUB_ENV
         echo "FILE_DATE=_$(date +"%Y%m%d%H%M")" >> $GITHUB_ENV
+
+    - name: 核对关键软件包是否进入固件
+      if: steps.compile.outputs.status == 'success'
+      run: |
+        cd openwrt/bin/targets/*/*
+        MAN=$(ls *.manifest | head -n1)
+        {
+          echo "## 关键软件包核对（来自 $MAN）"
+          echo
+          echo "### 已进入固件"
+          for p in luci-app-ddns luci-app-passwall luci-app-ttyd luci-app-upnp luci-app-vlmcsd luci-app-zerotier \
+                   luci-proto-ipv6 kmod-usb3 kmod-usb-storage block-mount kmod-fs-ext4 kmod-fs-ntfs3 kmod-fs-exfat kmod-fs-vfat \
+                   e2fsprogs tar unzip xray-core sing-box; do
+            grep "^$p - " "$MAN" | sed 's/^/- /'
+          done
+          echo
+          echo "### 没有进入固件"
+          for p in luci-app-ddns luci-app-passwall luci-app-ttyd luci-app-upnp luci-app-vlmcsd luci-app-zerotier \
+                   luci-proto-ipv6 kmod-usb3 kmod-usb-storage block-mount kmod-fs-ext4 kmod-fs-ntfs3 kmod-fs-exfat kmod-fs-vfat \
+                   e2fsprogs tar unzip; do
+            grep -q "^$p - " "$MAN" || echo "- $p"
+          done
+          echo
+          echo "### 你可能不想要、但进了固件的服务类包"
+          for p in vsftpd luci-app-vsftpd luci-app-ipsec-vpnd luci-app-accesscontrol luci-app-wol luci-app-arpbind luci-app-autoreboot; do
+            grep "^$p - " "$MAN" | sed 's/^/- /'
+          done
+        } | tee "$GITHUB_WORKSPACE/pkg-report.md" >> "$GITHUB_STEP_SUMMARY"
 
     - name: Check space usage
       if: (!cancelled())
       run: df -hT
 
     - name: Upload bin directory
-      uses: actions/upload-artifact@main
+      uses: actions/upload-artifact@v4
       if: steps.compile.outputs.status == 'success' && env.UPLOAD_BIN_DIR == 'true'
       with:
         name: OpenWrt_bin${{ env.DEVICE_NAME }}${{ env.FILE_DATE }}
@@ -111,15 +172,16 @@ jobs:
 
     - name: Organize files
       id: organize
-      if: env.UPLOAD_FIRMWARE == 'true' && !cancelled()
+      if: env.UPLOAD_FIRMWARE == 'true' && steps.compile.outputs.status == 'success' && !cancelled()
       run: |
         cd openwrt/bin/targets/*/*
         rm -rf packages
+        sha256sum * > sha256sums.txt
         echo "FIRMWARE=$PWD" >> $GITHUB_ENV
         echo "status=success" >> $GITHUB_OUTPUT
 
     - name: Upload firmware directory
-      uses: actions/upload-artifact@main
+      uses: actions/upload-artifact@v4
       if: steps.organize.outputs.status == 'success' && !cancelled()
       with:
         name: OpenWrt_firmware${{ env.DEVICE_NAME }}${{ env.FILE_DATE }}
@@ -127,15 +189,14 @@ jobs:
 
     - name: Generate release tag
       id: tag
-      if: env.UPLOAD_RELEASE == 'true' && !cancelled()
+      if: env.UPLOAD_RELEASE == 'true' && steps.organize.outputs.status == 'success' && !cancelled()
       run: |
         echo "release_tag=$(date +"%Y.%m.%d-%H%M")" >> $GITHUB_OUTPUT
         touch release.txt
-        [ ${UPLOAD_GOFILE} = true && ${{ steps.gofile.outputs.url }} ] && echo "🔗 [GoFile](${{ steps.gofile.outputs.url }})" >> release.txt
         echo "status=success" >> $GITHUB_OUTPUT
 
     - name: Upload firmware to release
-      uses: softprops/action-gh-release@master
+      uses: softprops/action-gh-release@v2
       if: steps.tag.outputs.status == 'success' && !cancelled()
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -146,15 +207,18 @@ jobs:
 
     - name: Delete workflow runs
       uses: Mattraks/delete-workflow-runs@main
+      if: inputs.cleanup_runs == true
+      continue-on-error: true
       with:
-        retain_days: 0
-        keep_minimum_runs: 2
+        retain_days: 7
+        keep_minimum_runs: 5
 
     - name: Remove old Releases
       uses: dev-drprasad/delete-older-releases@master
       if: env.UPLOAD_RELEASE == 'true' && !cancelled()
+      continue-on-error: true
       with:
-        keep_latest: 8
+        keep_latest: 5
         delete_tags: true
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
