@@ -13,20 +13,12 @@
 #WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 #See the License for the specific language governing permissions and
 #limitations under the License.
-#
-echo '添加Passwall依赖feeds'
-#sed -i '1 i src-git-full passwall https://github.com/xiaorouji/openwrt-passwall-packages;main' feeds.conf.default
-#
-#echo 'src-git passwall2 https://github.com/xiaorouji/openwrt-passwall2.git' >>feeds.conf.default
-echo 'src-git passwall https://github.com/xiaorouji/openwrt-passwall.git' >>feeds.conf.default
-echo 'src-git passwall_packages https://github.com/xiaorouji/openwrt-passwall-packages.git' >>feeds.conf.default
-#echo 'src-git Openclash https://github.com/vernesong/OpenClash' >>feeds.conf.default
-#
-echo '=========Add passwall feeds source OK!========='
 
-# Add a feed source
-#rm -rf package/helloworld
-#git clone --depth=1 https://github.com/fw876/helloworld.git package/helloworld
-#
-#
-#echo 'src-git helloworld https://github.com/fw876/helloworld' >>feeds.conf.default
+# 在 feeds update 之前运行（工作目录：openwrt 源码根目录）
+# 环境变量 PASSWALL_REF / PASSWALL_PACKAGES_REF 可填提交号或标签，用来固定 feeds 版本（留空 = 最新）
+echo '添加Passwall依赖feeds'
+[ -n "$PASSWALL_REF" ] && PW_SUFFIX="^$PASSWALL_REF" || PW_SUFFIX=""
+[ -n "$PASSWALL_PACKAGES_REF" ] && PWPK_SUFFIX="^$PASSWALL_PACKAGES_REF" || PWPK_SUFFIX=""
+echo "src-git passwall https://github.com/xiaorouji/openwrt-passwall.git${PW_SUFFIX}" >> feeds.conf.default
+echo "src-git passwall_packages https://github.com/xiaorouji/openwrt-passwall-packages.git${PWPK_SUFFIX}" >> feeds.conf.default
+echo '=========Add passwall feeds source OK!========='
