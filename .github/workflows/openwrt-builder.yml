@@ -116,6 +116,13 @@ jobs:
       run: |
         cd openwrt
         make defconfig
+        # 保护：确认 .config 里的设备还被 lede 当前源码认得，否则 defconfig 会悄悄换成别的目标
+        if ! grep -q '^CONFIG_TARGET_mediatek_filogic_DEVICE_cmcc_rax3000m-nand=y' .config; then
+          echo "::error::RAX3000M NAND 设备没有被选中，可能是 lede 改了设备名或内核版本"
+          grep -E '^CONFIG_TARGET_(BOARD|SUBTARGET|PROFILE)' .config || true
+          grep -rhoE 'cmcc_rax3000m[A-Za-z0-9_-]*' target/linux/mediatek/image/*.mk | sort -u
+          exit 1
+        fi
         make download -j8
         find dl -size -1024c -exec ls -l {} \;
         find dl -size -1024c -exec rm -f {} \;
