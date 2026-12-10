@@ -126,6 +126,12 @@ jobs:
         make download -j8
         find dl -size -1024c -exec ls -l {} \;
         find dl -size -1024c -exec rm -f {} \;
+        # 提前单独下载 Go 源码：make download 不会下载它，等到编译阶段才失败，要白白等约 50 分钟
+        if ! make package/feeds/packages/golang/host/download V=s; then
+          echo "::error::Go 源码下载失败。常见原因：该 Go 版本刚发布，镜像还没同步。请隔一两天再试，或把 golang_branch 改成 25.x"
+          grep -nE 'PKG_VERSION|GO_VERSION|PKG_HASH|URL|MIRROR' feeds/packages/lang/golang/golang/Makefile | head -30 || true
+          exit 1
+        fi
 
     - name: Compile the firmware
       id: compile
