@@ -77,4 +77,9 @@ if [ "$DISABLE_FTP" = "true" ]; then
   del_pkg luci-app-vsftpd
   del_pkg vsftpd
 fi
+if [ "$EXCLUDE_NAIVE" = "true" ]; then
+  echo '不编译 NaiveProxy（GN/Chromium 工具链，体积大、易失败）'
+  del_pkg luci-app-passwall_INCLUDE_NaiveProxy
+  del_pkg naiveproxy
+fi
 echo '=========Package selection OK!========='
