@@ -17,9 +17,13 @@ on:
   workflow_dispatch:
     inputs:
       golang_branch:
-        description: 'sbwml golang 分支（新版 xray/sing-box 需要较新的 Go；若编译 Go 阶段报错，可试 22.x 或其他分支）'
-        default: '26.x'
+        description: 'sbwml golang 分支。2026-12 的 Xray-core 26.11.9 要求 Go >= 1.27，所以默认 27.x；版本过新导致下载或哈希问题时可改回 26.x'
+        default: '27.x'
         required: false
+      exclude_naive:
+        description: '不编译 NaiveProxy（它用 GN/Chromium 工具链，体积大、最容易编译失败）'
+        type: boolean
+        default: true
       passwall_ref:
         description: 'openwrt-passwall 的提交号或标签（留空 = 最新）'
         default: ''
@@ -55,7 +59,8 @@ env:
   UPLOAD_BIN_DIR: false
   UPLOAD_FIRMWARE: true
   UPLOAD_RELEASE: ${{ inputs.release || 'false' }}
-  GOLANG_BRANCH: ${{ inputs.golang_branch || '26.x' }}
+  GOLANG_BRANCH: ${{ inputs.golang_branch || '27.x' }}
+  EXCLUDE_NAIVE: ${{ inputs.exclude_naive || 'false' }}
   PASSWALL_REF: ${{ inputs.passwall_ref || '' }}
   PASSWALL_PACKAGES_REF: ${{ inputs.passwall_packages_ref || '' }}
   DISABLE_FTP: ${{ inputs.disable_ftp || 'false' }}
@@ -130,6 +135,27 @@ jobs:
         if ! make package/feeds/packages/golang/host/download V=s; then
           echo "::error::Go 源码下载失败。常见原因：该 Go 版本刚发布，镜像还没同步。请隔一两天再试，或把 golang_branch 改成 25.x"
           grep -nE 'PKG_VERSION|GO_VERSION|PKG_HASH|URL|MIRROR' feeds/packages/lang/golang/golang/Makefile | head -30 || true
+          exit 1
+        fi
+        # 预检：各 Go 软件包的 go.mod 要求的最低 Go 版本，不能高于当前 Go（否则会在编译很久之后才失败）
+        MK=feeds/packages/lang/golang/golang/Makefile
+        GOV="$(sed -n 's/^GO_VERSION_MAJOR_MINOR:=//p' $MK | head -n1 | tr -d ' \r')$(p=$(sed -n 's/^GO_VERSION_PATCH:=//p' $MK | head -n1 | tr -d ' \r'); [ -n "$p" ] && echo ".$p")"
+        echo "当前提供的 Go 版本：$GOV"
+        FAIL=0
+        for f in dl/Xray-core-* dl/xray-core-* dl/sing-box-* dl/hysteria-* dl/geoview-* dl/v2ray-plugin-* dl/xray-plugin-*; do
+          [ -f "$f" ] || continue
+          REQ=$(tar -xOf "$f" --wildcards --no-wildcards-match-slash '*/go.mod' 2>/dev/null | sed -n 's/^go \([0-9][0-9.]*\).*/\1/p' | head -n1)
+          [ -n "$REQ" ] || { echo "（读不到 $f 的 go.mod，跳过）"; continue; }
+          TOP=$(printf '%s\n%s\n' "$REQ" "$GOV" | sort -V | tail -n1)
+          if [ "$TOP" != "$GOV" ]; then
+            echo "::error::$(basename $f) 要求 Go >= $REQ，但当前只有 Go $GOV"
+            FAIL=1
+          else
+            echo "OK  $(basename $f) 要求 Go >= $REQ"
+          fi
+        done
+        if [ "$FAIL" = 1 ]; then
+          echo "::error::请把 golang_branch 换成更新的分支，或用 passwall_packages_ref 固定到较旧版本。已提前终止，避免白白编译。"
           exit 1
         fi
 
