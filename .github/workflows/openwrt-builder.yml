@@ -162,11 +162,11 @@ jobs:
     - name: Diagnose libidn2 build
       run: |
         cd openwrt
+        make tools/install -j$(nproc)
         make package/feeds/packages/libunistring/clean
         make package/feeds/packages/libidn2/clean
         make package/feeds/packages/libunistring/compile V=s -j1
         make package/feeds/packages/libidn2/compile V=s -j1
-
     - name: Compile the firmware
       id: compile
       run: |
