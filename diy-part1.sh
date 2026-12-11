@@ -22,3 +22,9 @@ echo '添加Passwall依赖feeds'
 echo "src-git passwall https://github.com/Openwrt-Passwall/openwrt-passwall.git${PW_SUFFIX}" >> feeds.conf.default
 echo "src-git passwall_packages https://github.com/xiaorouji/openwrt-passwall-packages.git${PWPK_SUFFIX}" >> feeds.conf.default
 echo '=========Add passwall feeds source OK!========='
+
+# Uncomment a feed source
+# sed -i 's/^#\(.*helloworld\)/\1/' feeds.conf.default
+
+# 删除现存 helloworld
+sed -i '/helloworld/d' feeds.conf.default
