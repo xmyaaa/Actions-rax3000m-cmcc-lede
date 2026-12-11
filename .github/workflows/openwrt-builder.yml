@@ -151,13 +151,21 @@ jobs:
             echo "::error::$(basename $f) 要求 Go >= $REQ，但当前只有 Go $GOV"
             FAIL=1
           else
-            echo "OK  $(basename $f) 要求 Go >= $REQ"
+            echo "OK  $(basename $f) 要求 Go >= $GOV"
           fi
         done
         if [ "$FAIL" = 1 ]; then
           echo "::error::请把 golang_branch 换成更新的分支，或用 passwall_packages_ref 固定到较旧版本。已提前终止，避免白白编译。"
           exit 1
         fi
+
+    - name: Diagnose libidn2 build
+      run: |
+        cd openwrt
+        make package/feeds/packages/libunistring/clean
+        make package/feeds/packages/libidn2/clean
+        make package/feeds/packages/libunistring/compile V=s -j1
+        make package/feeds/packages/libidn2/compile V=s -j1
 
     - name: Compile the firmware
       id: compile
