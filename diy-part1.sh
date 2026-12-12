@@ -25,3 +25,4 @@ echo '=========Add passwall feeds source OK!========='
 
 # 删除现存 helloworld
 sed -i '/helloworld/d' feeds.conf.default
+sed -i '/^src-git.* helloworld /d'
