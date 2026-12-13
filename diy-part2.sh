@@ -72,6 +72,9 @@ del_pkg() {
 echo '补充基础软件包'
 for p in luci-proto-ipv6 e2fsprogs tar unzip; do add_pkg "$p"; done
 
+echo '补充 U 盘存储与文件系统模块（新版 lede 默认不再带，上一次编出来的固件里没有）'
+for p in kmod-usb-storage kmod-usb-storage-uas kmod-fs-ext4 kmod-fs-vfat kmod-fs-ntfs3 kmod-fs-exfat; do add_pkg "$p"; done
+
 if [ "$DISABLE_FTP" = "true" ]; then
   echo '禁用明文 FTP（vsftpd）。若它被 luci 合集强制依赖，这里的禁用会被 defconfig 忽略'
   del_pkg luci-app-vsftpd
@@ -81,5 +84,20 @@ if [ "$EXCLUDE_NAIVE" = "true" ]; then
   echo '不编译 NaiveProxy（GN/Chromium 工具链，体积大、易失败）'
   del_pkg luci-app-passwall_INCLUDE_NaiveProxy
   del_pkg naiveproxy
+fi
+if [ "$EXCLUDE_HYSTERIA" = "true" ]; then
+  echo '不编译 Hysteria'
+  del_pkg luci-app-passwall_INCLUDE_Hysteria
+  del_pkg hysteria
+fi
+
+if [ -n "$DISTFEEDS_REPO" ]; then
+  if echo "$DISTFEEDS_REPO" | grep -qE '^https?://[A-Za-z0-9._/:-]+$'; then
+    echo "设置固件软件源根地址：$DISTFEEDS_REPO"
+    sed -i '/^CONFIG_VERSION_REPO=/d' .config
+    echo "CONFIG_VERSION_REPO=\"$DISTFEEDS_REPO\"" >> .config
+  else
+    echo "::error::distfeeds_repo 只能是 http(s) 地址，且不能含引号或空格"; exit 1
+  fi
 fi
 echo '=========Package selection OK!========='
