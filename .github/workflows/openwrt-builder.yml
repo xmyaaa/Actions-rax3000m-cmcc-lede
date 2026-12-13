@@ -20,6 +20,14 @@ on:
         description: 'sbwml golang 分支。2026-12 的 Xray-core 26.11.9 要求 Go >= 1.27，所以默认 27.x；版本过新导致下载或哈希问题时可改回 26.x'
         default: '27.x'
         required: false
+      exclude_hysteria:
+        description: '不编译 Hysteria（上一次固件里它展开后约 22.5 MB）'
+        type: boolean
+        default: true
+      distfeeds_repo:
+        description: '可选：固件里 apk 软件源的根地址，例如 https://downloads.openwrt.org/releases/25.12.6（留空 = 保持 lede 默认）。注意：源里的包与 lede 自带内核不一定匹配'
+        default: ''
+        required: false
       exclude_naive:
         description: '不编译 NaiveProxy（它用 GN/Chromium 工具链，体积大、最容易编译失败）'
         type: boolean
@@ -61,6 +69,8 @@ env:
   UPLOAD_RELEASE: ${{ inputs.release || 'false' }}
   GOLANG_BRANCH: ${{ inputs.golang_branch || '27.x' }}
   EXCLUDE_NAIVE: ${{ inputs.exclude_naive || 'false' }}
+  EXCLUDE_HYSTERIA: ${{ inputs.exclude_hysteria || 'false' }}
+  DISTFEEDS_REPO: ${{ inputs.distfeeds_repo || '' }}
   PASSWALL_REF: ${{ inputs.passwall_ref || '' }}
   PASSWALL_PACKAGES_REF: ${{ inputs.passwall_packages_ref || '' }}
   DISABLE_FTP: ${{ inputs.disable_ftp || 'false' }}
@@ -193,7 +203,7 @@ jobs:
           done
           echo
           echo "### 你可能不想要、但进了固件的服务类包"
-          for p in vsftpd luci-app-vsftpd luci-app-ipsec-vpnd luci-app-accesscontrol luci-app-wol luci-app-arpbind luci-app-autoreboot; do
+          for p in vsftpd luci-app-vsftpd luci-app-ipsec-vpnd luci-app-accesscontrol luci-app-wol luci-app-arpbind luci-app-autoreboot hysteria naiveproxy; do
             grep "^$p - " "$MAN" | sed 's/^/- /'
           done
         } | tee "$GITHUB_WORKSPACE/pkg-report.md" >> "$GITHUB_STEP_SUMMARY"
